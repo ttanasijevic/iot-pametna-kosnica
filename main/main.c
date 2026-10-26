@@ -78,10 +78,6 @@ void app_main(void)
         ESP_LOGW(TAG, "Wi-Fi jos nije povezan; aplikacija nastavlja rad");
     }
 
-    /*
-     * Ovde nastavljas inicijalizaciju PIR-a, DHT11 i buzzera.
-     */
-
     while (1)
     {
         if (wifi_manager_is_connected())
