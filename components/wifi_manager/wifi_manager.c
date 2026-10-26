@@ -22,7 +22,6 @@ static bool started = false;
 
 static esp_netif_t *wifi_netif = NULL;
 
-
 static void wifi_event_handler(
     void *arg,
     esp_event_base_t event_base,
@@ -51,8 +50,7 @@ static void wifi_event_handler(
 
         xEventGroupClearBits(
             wifi_event_group,
-            WIFI_CONNECTED_BIT
-        );
+            WIFI_CONNECTED_BIT);
 
         ESP_LOGW(TAG, "Wi-Fi je diskonektovan");
 
@@ -76,16 +74,13 @@ static void wifi_event_handler(
         ESP_LOGI(
             TAG,
             "Dobijena IP adresa: " IPSTR,
-            IP2STR(&event->ip_info.ip)
-        );
+            IP2STR(&event->ip_info.ip));
 
         xEventGroupSetBits(
             wifi_event_group,
-            WIFI_CONNECTED_BIT
-        );
+            WIFI_CONNECTED_BIT);
     }
 }
-
 
 esp_err_t wifi_manager_init(void)
 {
@@ -155,8 +150,7 @@ esp_err_t wifi_manager_init(void)
         WIFI_EVENT,
         ESP_EVENT_ANY_ID,
         wifi_event_handler,
-        NULL
-    );
+        NULL);
 
     if (err != ESP_OK)
     {
@@ -167,8 +161,7 @@ esp_err_t wifi_manager_init(void)
         IP_EVENT,
         IP_EVENT_STA_GOT_IP,
         wifi_event_handler,
-        NULL
-    );
+        NULL);
 
     if (err != ESP_OK)
     {
@@ -197,14 +190,12 @@ esp_err_t wifi_manager_init(void)
     memcpy(
         sta_config.sta.ssid,
         CONFIG_WIFI_MANAGER_SSID,
-        strlen(CONFIG_WIFI_MANAGER_SSID)
-    );
+        strlen(CONFIG_WIFI_MANAGER_SSID));
 
     memcpy(
         sta_config.sta.password,
         CONFIG_WIFI_MANAGER_PASSWORD,
-        strlen(CONFIG_WIFI_MANAGER_PASSWORD)
-    );
+        strlen(CONFIG_WIFI_MANAGER_PASSWORD));
 
     sta_config.sta.threshold.authmode = WIFI_AUTH_OPEN;
 
@@ -222,8 +213,7 @@ esp_err_t wifi_manager_init(void)
 
     err = esp_wifi_set_config(
         WIFI_IF_STA,
-        &sta_config
-    );
+        &sta_config);
 
     if (err != ESP_OK)
     {
@@ -236,7 +226,6 @@ esp_err_t wifi_manager_init(void)
 
     return ESP_OK;
 }
-
 
 esp_err_t wifi_manager_start(void)
 {
@@ -265,7 +254,6 @@ esp_err_t wifi_manager_start(void)
     return ESP_OK;
 }
 
-
 bool wifi_manager_is_connected(void)
 {
     if (wifi_event_group == NULL)
@@ -277,7 +265,6 @@ bool wifi_manager_is_connected(void)
 
     return (bits & WIFI_CONNECTED_BIT) != 0;
 }
-
 
 esp_err_t wifi_manager_wait_connected(uint32_t timeout_ms)
 {
@@ -307,8 +294,7 @@ esp_err_t wifi_manager_wait_connected(uint32_t timeout_ms)
         WIFI_CONNECTED_BIT,
         pdFALSE,
         pdTRUE,
-        timeout_ticks
-    );
+        timeout_ticks);
 
     if ((bits & WIFI_CONNECTED_BIT) != 0)
     {

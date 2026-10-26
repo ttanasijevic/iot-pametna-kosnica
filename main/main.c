@@ -6,6 +6,7 @@
 #include "dht11.h"
 #include "esp_log.h"
 #include "wifi_manager.h"
+#include "http_client.h"
 
 static const char *TAG = "MAIN";
 
@@ -78,11 +79,49 @@ void app_main(void)
         ESP_LOGW(TAG, "Wi-Fi jos nije povezan; aplikacija nastavlja rad");
     }
 
+    // dht11_init();
+    // ESP_LOGI(TAG, "DHT11 senzor je inicijalizovan");
+
     while (1)
     {
+
+        float temperature = 5;
+        float humidity = 50;
+
+        //esp_err_t err_dht = dht11_read(&temperature, &humidity);
+
+        // if (err_dht == ESP_OK)
+        // {
+            ESP_LOGI(TAG,
+                     "Temperatura: %.1f C | Vlaznost: %.1f %%",
+                     (double)temperature,
+                     (double)humidity);
+        // }
+        // else
+        // {
+        //     ESP_LOGE(TAG, "Greska citanja dht11: %s",
+        //              esp_err_to_name(err_dht));
+        // }
+
         if (wifi_manager_is_connected())
         {
             ESP_LOGI(TAG, "Wi-Fi status: povezan");
+            esp_err_t https_err =
+                https_client_send_sensor_data(
+                    temperature,
+                    humidity);
+
+            if (https_err == ESP_OK)
+            {
+                ESP_LOGI(TAG, "Slanje podataka uspesno");
+            }
+            else
+            {
+                ESP_LOGE(
+                    TAG,
+                    "Slanje podataka nije uspelo: %s",
+                    esp_err_to_name(https_err));
+            }
         }
         else
         {
