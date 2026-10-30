@@ -9,7 +9,6 @@
 #include "esp_log.h"
 #include "esp_netif.h"
 #include "esp_wifi.h"
-#include "nvs_flash.h"
 
 #define WIFI_CONNECTED_BIT BIT0
 
@@ -89,27 +88,7 @@ esp_err_t wifi_manager_init(void)
         return ESP_OK;
     }
 
-    esp_err_t err = nvs_flash_init();
-
-    if (err == ESP_ERR_NVS_NO_FREE_PAGES ||
-        err == ESP_ERR_NVS_NEW_VERSION_FOUND)
-    {
-        err = nvs_flash_erase();
-
-        if (err != ESP_OK)
-        {
-            return err;
-        }
-
-        err = nvs_flash_init();
-    }
-
-    if (err != ESP_OK)
-    {
-        return err;
-    }
-
-    err = esp_netif_init();
+    esp_err_t err = esp_netif_init();
 
     if (err != ESP_OK)
     {

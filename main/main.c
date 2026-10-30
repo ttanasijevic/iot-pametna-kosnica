@@ -9,60 +9,23 @@
 #include "http_client.h"
 #include "esp_log.h"
 #include "services.h"
+#include "nvs.h"
 
 static const char *TAG = "MAIN";
 
 void app_main(void)
 {
-    // ESP_LOGI(TAG, "Pokretanje aplikacije");
+    esp_err_t err = initialize_nvs();
 
-    // pir_init();
-    // ESP_LOGI(TAG, "PIR senzor je inicijalizovan");
-
-    // dht11_init();
-    // ESP_LOGI(TAG, "DHT11 senzor je inicijalizovan");
-
-    // buzzer_init();
-    // ESP_LOGI(TAG, "BUZZER je inicijalizovan");
-
-    // int previous_motion = -1;
-
-    // while (1)
-    // {
-    //     float temperature;
-    //     float humidity;
-
-    //     int motion = pir_motion_detected();
-
-    //     if (motion == 1 && previous_motion != 1)
-    //     {
-    //         ESP_LOGI(TAG, "Pokret detektovan!");
-    //         ESP_LOGI(TAG, "Ukljucujem buzzer");
-    //         ESP_ERROR_CHECK(buzzer_on());
-    //     }
-    //     else if (motion == 0 && previous_motion != 0)
-    //     {
-    //         ESP_LOGI(TAG, "Pokret vise nije detektovan");
-    //         ESP_LOGI(TAG, "Iskljucujem buzzer");
-    //         ESP_ERROR_CHECK(buzzer_off());
-    //     }
-
-    //     previous_motion = motion;
-
-    // esp_err_t err = dht11_read(&temperature, &humidity);
-
-    // if (err == ESP_OK)
-    // {
-    //     ESP_LOGI(TAG,
-    //              "Temperatura: %.1f C | Vlaznost: %.1f %%",
-    //              (double)temperature,
-    //              (double)humidity);
-    // }
-    // else
-    // {
-    //     ESP_LOGE(TAG, "Greska citanja: %s",
-    //              esp_err_to_name(err));
-    // }
+    if (err == ESP_OK)
+    {
+        ESP_LOGI(TAG, "NVS je inicijalizovan.");
+    }
+    else
+    {
+        ESP_LOGW(TAG, "Ne mogu da inicijalizujem NVS.");
+        return;
+    }
 
     ESP_ERROR_CHECK(wifi_manager_init());
 
@@ -70,7 +33,7 @@ void app_main(void)
 
     ESP_LOGI(TAG, "Cekam Wi-Fi konekciju...");
 
-    esp_err_t err = wifi_manager_wait_connected(15000);
+    err = wifi_manager_wait_connected(15000);
 
     if (err == ESP_OK)
     {
@@ -103,6 +66,7 @@ void app_main(void)
         {
             ESP_LOGE(TAG, "Greska citanja dht11: %s",
                      esp_err_to_name(err_dht));
+            continue;
         }
 
         if (wifi_manager_is_connected())

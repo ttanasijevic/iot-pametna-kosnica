@@ -9,7 +9,7 @@
 
 static const char *TAG = "HTTPS_CLIENT";
 
-#define HTTPS_SERVER_URL "https://stale-onions-write.loca.lt/api/sensor-data"
+#define HTTPS_SERVER_URL "https://tidy-clowns-speak.loca.lt/api/sensor-data"
 
 esp_err_t https_client_send_sensor_data(char *json_data, int length)
 {
