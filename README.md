@@ -46,3 +46,12 @@ If you are using a Linux distro, first activate the environment with:
    `idf.py -p /dev/ttyACM0 monitor`
 
 If you get OpenOCD server error make sure you're flashing via UART. Go to ESP-IDF extension; on the left panel under Advanced, choose Flash with UART.
+
+## Menuconfig
+
+1. Start menuconfig through ESP-IDF extension (in Advanced menu) or using cli: 
+`idf.py menuconfig`
+2. Navigate to **WiFi Manager Configuration** and enter SSID and password of your network (the project won't build unless SSID and password are set)
+3. From the main menu navigate to **Component config/ ESP System Settings/ Main task stack size** and set the stack size to 8192 (the default stack size is too small once WiFi is used and can cause stack overflow)
+4. From the main menu navigate to **Partition table/ Single factory app, no OTA** and choose **Single factory app (large), no OTA** (the default factory partition is too small for the current firmware)
+3. Press Q to quit and Y to save the changes

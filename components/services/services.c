@@ -3,6 +3,8 @@
 #include "http_client.h"
 #include "esp_log.h"
 
+#define DEVICE_LICENCE "ESP32-LICENSE-001"
+
 static const char *TAG = "SERVICES";
 
 esp_err_t send_temperature_and_humidity(float temperature, float humidity)
@@ -13,7 +15,12 @@ esp_err_t send_temperature_and_humidity(float temperature, float humidity)
     int length = snprintf(
         json_data,
         sizeof(json_data),
-        "{\"temperature\":%.1f,\"humidity\":%.1f}",
+        "{\"licence\":\"%s\","
+        "\"sensorType\":%d,"
+        "\"temperature\":%.1f,"
+        "\"humidity\":%.1f}",
+        DEVICE_LICENCE,
+        0,
         (double)temperature,
         (double)humidity);
 

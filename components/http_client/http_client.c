@@ -9,7 +9,7 @@
 
 static const char *TAG = "HTTPS_CLIENT";
 
-#define HTTPS_SERVER_URL "https://webhook.site/c02de690-4adf-4acd-8e6f-397fc3b89ad8"
+#define HTTPS_SERVER_URL "https://stupid-colts-notice.loca.lt/device/sensor-telemetry"
 
 esp_err_t https_client_send_sensor_data(char *json_data, int length)
 {
@@ -23,6 +23,8 @@ esp_err_t https_client_send_sensor_data(char *json_data, int length)
         .buffer_size_tx = 2048,
     };
 
+    ESP_LOGI(TAG, "JSON koji se salje: %s", json_data);
+    
     esp_http_client_handle_t client = esp_http_client_init(&config);
 
     if (client == NULL)
