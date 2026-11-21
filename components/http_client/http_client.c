@@ -9,7 +9,7 @@
 
 static const char *TAG = "HTTPS_CLIENT";
 
-#define HTTPS_SERVER_URL "https://stupid-colts-notice.loca.lt/device/sensor-telemetry"
+#define HTTPS_SERVER_URL "http://192.168.8.106:9091/device/sensor-telemetry"
 
 esp_err_t https_client_send_sensor_data(char *json_data, int length)
 {
@@ -22,8 +22,6 @@ esp_err_t https_client_send_sensor_data(char *json_data, int length)
         .buffer_size = 4096,
         .buffer_size_tx = 2048,
     };
-
-    ESP_LOGI(TAG, "JSON koji se salje: %s", json_data);
     
     esp_http_client_handle_t client = esp_http_client_init(&config);
 
@@ -34,7 +32,6 @@ esp_err_t https_client_send_sensor_data(char *json_data, int length)
     }
 
     esp_http_client_set_header(client, "Content-Type", "application/json");
-    esp_http_client_set_header(client, "ngrok-skip-browser-warning", "true");
     esp_http_client_set_header(client, "User-Agent", "ESP32S3");
 
     esp_err_t err = esp_http_client_set_post_field(client, json_data, length);
