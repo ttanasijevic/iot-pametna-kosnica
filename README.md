@@ -55,3 +55,6 @@ If you get OpenOCD server error make sure you're flashing via UART. Go to ESP-ID
 3. From the main menu navigate to **Component config/ ESP System Settings/ Main task stack size** and set the stack size to 8192 (the default stack size is too small once WiFi is used and can cause stack overflow)
 4. From the main menu navigate to **Partition table/ Single factory app, no OTA** and choose **Single factory app (large), no OTA** (the default factory partition is too small for the current firmware)
 3. Press Q to quit and Y to save the changes
+
+## Add mqtt dependency
+`idf.py add-dependency "espressif/mqtt^1.0.0"`

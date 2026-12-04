@@ -12,6 +12,7 @@
 #include "wifi_manager.h"
 #include "http_client.h"
 #include "services.h"
+#include "mqtt_manager.h"
 
 static const char *TAG = "MAIN";
 
@@ -124,6 +125,10 @@ void app_main(void)
         ESP_LOGW(TAG,
                  "Wi-Fi jos nije povezan. Aplikacija nastavlja rad.");
     }
+
+    ESP_ERROR_CHECK(mqtt_manager_init());
+    ESP_ERROR_CHECK(mqtt_manager_start());
+    ESP_LOGI(TAG, "MQTT klijent je pokrenut.");
 
     dht11_init();
 
