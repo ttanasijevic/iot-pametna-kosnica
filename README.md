@@ -58,3 +58,14 @@ If you get OpenOCD server error make sure you're flashing via UART. Go to ESP-ID
 
 ## Add mqtt dependency
 `idf.py add-dependency "espressif/mqtt^1.0.0"`
+
+## Run MQTT broker
+`docker run -d \`
+`  --name emqx \`
+`  -p 1883:1883 \`
+`  -p 8083:8083 \`
+`  -p 18083:18083 \`
+`  --restart unless-stopped \`
+`  emqx/emqx:latest`
+  
+  http://localhost:18083
