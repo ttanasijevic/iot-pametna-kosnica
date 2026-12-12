@@ -1,19 +1,17 @@
 #pragma once
-#include <stdbool.h>
+
 #include <stdint.h>
 #include "driver/gpio.h"
+#include "driver/i2c_master.h"
 #include "esp_err.h"
 
 typedef struct {
-    gpio_num_t rs;
-    gpio_num_t en;
-    gpio_num_t d4;
-    gpio_num_t d5;
-    gpio_num_t d6;
-    gpio_num_t d7;
-} lcd1602_t;
+    i2c_port_num_t i2c_port;
+    gpio_num_t sda_pin;
+    gpio_num_t scl_pin;
+    uint8_t addr;
+    uint32_t scl_speed_hz;
+} lcd1602_config_t;
 
-esp_err_t lcd1602_init(const lcd1602_t *lcd);
-void lcd1602_clear(const lcd1602_t *lcd);
-void lcd1602_set_cursor(const lcd1602_t *lcd, uint8_t col, uint8_t row);
-void lcd1602_print(const lcd1602_t *lcd, const char *str);
+esp_err_t lcd1602_init(const lcd1602_config_t *config);
+esp_err_t lcd1602_show(const char *line1, const char *line2);

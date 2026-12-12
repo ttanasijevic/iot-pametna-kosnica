@@ -1,93 +1,141 @@
 #include "lcd1602.h"
-#include "esp_log.h"
+#include <stdbool.h>
+
 #include "esp_rom_sys.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
-static const char *TAG = "LCD1602";
+#define LCD_BACKLIGHT 0x08
+#define LCD_ENABLE    0x04
+#define LCD_RS        0x01
+#define I2C_TIMEOUT_MS 1000
 
-static void pulse_enable(const lcd1602_t *lcd)
+static i2c_master_dev_handle_t s_lcd_device;
+
+static esp_err_t expander_write(uint8_t value)
 {
-    gpio_set_level(lcd->en, 1);
+    return i2c_master_transmit(s_lcd_device, &value, 1, I2C_TIMEOUT_MS);
+}
+
+static esp_err_t write_nibble(uint8_t nibble, bool data)
+{
+    uint8_t value = (uint8_t)((nibble << 4) | LCD_BACKLIGHT |
+                              (data ? LCD_RS : 0));
+    esp_err_t err = expander_write(value);
+    if (err != ESP_OK) {
+        return err;
+    }
+
+    err = expander_write(value | LCD_ENABLE);
+    if (err != ESP_OK) {
+        return err;
+    }
     esp_rom_delay_us(1);
-    gpio_set_level(lcd->en, 0);
-    esp_rom_delay_us(50);
+
+    return expander_write(value);
 }
 
-static void write_nibble(const lcd1602_t *lcd, uint8_t nibble)
+static esp_err_t write_byte(uint8_t value, bool data)
 {
-    gpio_set_level(lcd->d4, (nibble >> 0) & 0x01);
-    gpio_set_level(lcd->d5, (nibble >> 1) & 0x01);
-    gpio_set_level(lcd->d6, (nibble >> 2) & 0x01);
-    gpio_set_level(lcd->d7, (nibble >> 3) & 0x01);
-    pulse_enable(lcd);
+    esp_err_t err = write_nibble(value >> 4, data);
+    if (err != ESP_OK) {
+        return err;
+    }
+    return write_nibble(value & 0x0F, data);
 }
 
-static void lcd_send_byte(const lcd1602_t *lcd, uint8_t val, int rs_level)
+static esp_err_t lcd_command(uint8_t command)
 {
-    gpio_set_level(lcd->rs, rs_level);
-    write_nibble(lcd, (val >> 4) & 0x0F);
-    write_nibble(lcd, val & 0x0F);
-    if (val == 0x01 || val == 0x02) {
+    esp_err_t err = write_byte(command, false);
+    if (err == ESP_OK && (command == 0x01 || command == 0x02)) {
         vTaskDelay(pdMS_TO_TICKS(2));
     }
+    return err;
 }
 
-esp_err_t lcd1602_init(const lcd1602_t *lcd)
+esp_err_t lcd1602_init(const lcd1602_config_t *config)
 {
-    if (!lcd) return ESP_ERR_INVALID_ARG;
-    gpio_config_t io_conf = {
-        .pin_bit_mask = (1ULL << lcd->rs) | (1ULL << lcd->en) |
-                        (1ULL << lcd->d4) | (1ULL << lcd->d5) |
-                        (1ULL << lcd->d6) | (1ULL << lcd->d7),
-        .mode = GPIO_MODE_OUTPUT,
-        .pull_up_en = GPIO_PULLUP_DISABLE,
-        .pull_down_en = GPIO_PULLDOWN_DISABLE,
-        .intr_type = GPIO_INTR_DISABLE
-    };
-    esp_err_t err = gpio_config(&io_conf);
-    if (err != ESP_OK) return err;
-
-    vTaskDelay(pdMS_TO_TICKS(40));
-    gpio_set_level(lcd->rs, 0);
-    gpio_set_level(lcd->en, 0);
-
-    write_nibble(lcd, 0x03);
-    vTaskDelay(pdMS_TO_TICKS(5));
-    write_nibble(lcd, 0x03);
-    esp_rom_delay_us(150);
-    write_nibble(lcd, 0x03);
-    esp_rom_delay_us(150);
-    write_nibble(lcd, 0x02);
-    esp_rom_delay_us(150);
-
-    lcd_send_byte(lcd, 0x28, 0);
-    lcd_send_byte(lcd, 0x0C, 0);
-    lcd_send_byte(lcd, 0x06, 0);
-    lcd_send_byte(lcd, 0x01, 0);
-
-    ESP_LOGI(TAG, "LCD1602 inicijalizovan");
-    return ESP_OK;
-}
-
-void lcd1602_clear(const lcd1602_t *lcd)
-{
-    if (!lcd) return;
-    lcd_send_byte(lcd, 0x01, 0);
-}
-
-void lcd1602_set_cursor(const lcd1602_t *lcd, uint8_t col, uint8_t row)
-{
-    if (!lcd) return;
-    uint8_t row_offsets[] = {0x00, 0x40};
-    if (row > 1) row = 1;
-    lcd_send_byte(lcd, (uint8_t)(0x80 | (col + row_offsets[row])), 0);
-}
-
-void lcd1602_print(const lcd1602_t *lcd, const char *str)
-{
-    if (!lcd || !str) return;
-    while (*str) {
-        lcd_send_byte(lcd, (uint8_t)(*str++), 1);
+    if (config == NULL || config->addr > 0x7F ||
+        config->scl_speed_hz == 0) {
+        return ESP_ERR_INVALID_ARG;
     }
+
+    i2c_master_bus_config_t bus_config = {
+        .i2c_port = config->i2c_port,
+        .sda_io_num = config->sda_pin,
+        .scl_io_num = config->scl_pin,
+        .clk_source = I2C_CLK_SRC_DEFAULT,
+        .glitch_ignore_cnt = 7,
+        .flags.enable_internal_pullup = true,
+    };
+
+    i2c_master_bus_handle_t bus;
+    esp_err_t err = i2c_new_master_bus(&bus_config, &bus);
+    if (err != ESP_OK) {
+        return err;
+    }
+
+    i2c_device_config_t device_config = {
+        .dev_addr_length = I2C_ADDR_BIT_LEN_7,
+        .device_address = config->addr,
+        .scl_speed_hz = config->scl_speed_hz,
+    };
+
+    err = i2c_master_bus_add_device(bus, &device_config, &s_lcd_device);
+    if (err != ESP_OK) {
+        return err;
+    }
+
+    vTaskDelay(pdMS_TO_TICKS(50));
+
+    // Initialize the LCD in 4-bit mode.
+    if ((err = write_nibble(0x03, false)) != ESP_OK) return err;
+    vTaskDelay(pdMS_TO_TICKS(5));
+    if ((err = write_nibble(0x03, false)) != ESP_OK) return err;
+    vTaskDelay(pdMS_TO_TICKS(1));
+    if ((err = write_nibble(0x03, false)) != ESP_OK) return err;
+    if ((err = write_nibble(0x02, false)) != ESP_OK) return err;
+
+    if ((err = lcd_command(0x28)) != ESP_OK) return err; // 4-bit, 2 lines
+    if ((err = lcd_command(0x0C)) != ESP_OK) return err; // Display on
+    if ((err = lcd_command(0x06)) != ESP_OK) return err; // Increment cursor
+    return lcd_command(0x01);                            // Clear display
+}
+
+esp_err_t lcd1602_show(const char *line1, const char *line2)
+{
+    if (line1 == NULL || line2 == NULL || s_lcd_device == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    const char *lines[2] = {line1, line2};
+    const uint8_t row_offsets[2] = {0x00, 0x40};
+
+    for (int row = 0; row < 2; ++row) {
+        esp_err_t err = lcd_command((uint8_t)(0x80 | row_offsets[row]));
+        if (err != ESP_OK) {
+            return err;
+        }
+
+        for (int col = 0; col < 16; ++col) {
+            char ch = lines[row][col];
+            if (ch == '\0') {
+                // Pad shorter strings to erase leftover characters.
+                for (; col < 16; ++col) {
+                    err = write_byte(' ', true);
+                    if (err != ESP_OK) {
+                        return err;
+                    }
+                }
+                break;
+            }
+
+            err = write_byte((uint8_t)ch, true);
+            if (err != ESP_OK) {
+                return err;
+            }
+        }
+    }
+
+    return ESP_OK;
 }

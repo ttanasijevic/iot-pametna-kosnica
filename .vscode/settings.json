@@ -23,15 +23,15 @@
   "clangd.arguments": [
     "--background-index",
     "--query-driver=**",
-    "--compile-commands-dir=/home/student/homesec/build"
+    "--compile-commands-dir=/home/student/iot-pametna-kosnica/build"
   ],
   "idf.currentSetup": "/home/student/.espressif/v6.1/esp-idf",
   "idf.port": "/dev/ttyACM0",
   "idf.openOcdConfigs": [
-    "board/esp32s3-builtin.cfg"
+    "board/esp32s2-kaluga-1.cfg"
   ],
   "idf.customExtraVars": {
-    "IDF_TARGET": "esp32s3"
+    "IDF_TARGET": "esp32s2"
   },
   "idf.flashType": "UART"
 }
