@@ -1,0 +1,15 @@
+menu "Wi-Fi Manager"
+
+    config WIFI_MANAGER_SSID
+        string "Wi-Fi SSID"
+        default "MojWiFi"
+        help
+            Naziv Wi-Fi mreze (SSID) na koju se ESP32 povezuje.
+
+    config WIFI_MANAGER_PASSWORD
+        string "Wi-Fi Password"
+        default ""
+        help
+            Lozinka za Wi-Fi mrezu. Ostavi prazno za otvorenu mrezu.
+
+endmenu

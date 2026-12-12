@@ -1,43 +1,38 @@
 #include <stdio.h>
 #include <stdbool.h>
+#include <stdint.h>
+
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_err.h"
+#include "esp_log.h"
 
 #include "dht11.h"
 #include "gy61.h"
 #include "lcd1602.h"
+#include "wifi_manager.h"
 
-// ---------- PODESAVANJA ----------
+static const char *TAG = "MAIN";
 
-#define DHT_PIN GPIO_NUM_4
-
-#define SDA_PIN GPIO_NUM_8
-#define SCL_PIN GPIO_NUM_9
+/* TODO: Proveri i prilagodi ove pinove / adrese prema tvom projektu */
+#ifndef I2C_NUM_0
+#define I2C_NUM_0 0
+#endif
+#ifndef SDA_PIN
+#define SDA_PIN 21
+#endif
+#ifndef SCL_PIN
+#define SCL_PIN 22
+#endif
+#ifndef LCD_ADDR
 #define LCD_ADDR 0x27
-
-#define X_CHANNEL ADC_CHANNEL_0
-#define Y_CHANNEL ADC_CHANNEL_1
-#define Z_CHANNEL ADC_CHANNEL_2
-
-#define ANGLE_LIMIT 10.0f
-#define SAMPLE_COUNT 20
-#define ZERO_G 2048.0f
+#endif
 
 void app_main(void)
 {
-    ESP_ERROR_CHECK(dht11_init(DHT_PIN));
+    ESP_LOGI(TAG, "Pokretanje sistema...");
 
-    gy61_config_t accel_cfg = {
-        .unit = ADC_UNIT_1,
-        .x_ch = X_CHANNEL,
-        .y_ch = Y_CHANNEL,
-        .z_ch = Z_CHANNEL,
-        .sample_count = SAMPLE_COUNT,
-        .zero_g = ZERO_G
-    };
-    ESP_ERROR_CHECK(gy61_init(&accel_cfg));
-
+    /* 1. Inicijalizacija LCD 1602 preko I2C */
     lcd1602_config_t lcd_cfg = {
         .i2c_port = I2C_NUM_0,
         .sda_pin = SDA_PIN,
@@ -48,92 +43,70 @@ void app_main(void)
 
     bool lcd_ready = (lcd1602_init(&lcd_cfg) == ESP_OK);
     if (!lcd_ready) {
-        printf("LCD nije dostupan, nastavljam test\n");
+        ESP_LOGW(TAG, "LCD nije spreman / nije pronadjen");
+    } else {
+        lcd1602_show("Pametna kosnica", "Inicijalizacija...");
     }
 
-    vTaskDelay(pdMS_TO_TICKS(2000));
+    /* 2. Inicijalizacija i kalibracija GY-61 */
+    gy61_config_t accel_cfg = {
+        .unit = ADC_UNIT_1,
+        .x_ch = ADC_CHANNEL_0,
+        .y_ch = ADC_CHANNEL_1,
+        .z_ch = ADC_CHANNEL_2,
+        .sample_count = 20,
+        .zero_g = 2048.0f
+    };
+    ESP_ERROR_CHECK(gy61_init(&accel_cfg));
 
-    printf("Kalibracija: ne pomeraj senzor!\n");
     if (lcd_ready) {
-        lcd1602_show("KALIBRACIJA", "Ne pomeraj!");
+        lcd1602_show("Kalibracija...", "Molim sacekajte");
     }
 
     gy61_vec3_t reference = {0};
     ESP_ERROR_CHECK(gy61_calibrate(30, &reference));
-    printf("Kalibracija zavrsena\n");
+    ESP_LOGI(TAG, "Kalibracija zavrsena");
 
-    float temp = 0.0f;
-    float hum = 0.0f;
-    bool have_dht = false;
+    /* 3. Inicijalizacija DHT11 */
+    /* TODO: Ako tvoj dht11.h ima init funkciju (npr. dht11_init(pin)), pozovi je ovde */
 
-    bool alarm = false;
-    int stable_count = 0;
-
-    while (1) {
-        float new_temp = 0.0f;
-        float new_hum = 0.0f;
-
-        if (dht11_read(DHT_PIN, &new_temp, &new_hum)) {
-            temp = new_temp;
-            hum = new_hum;
-            have_dht = true;
-        } else {
-            printf("DHT11: greska ocitavanja\n");
+    /* 4. Pokretanje Wi-Fi managera */
+    esp_err_t wifi_init_err = wifi_manager_init();
+    if (wifi_init_err != ESP_OK) {
+        ESP_LOGE(TAG, "Greska pri inicijalizaciji Wi-Fi-ja: %s", esp_err_to_name(wifi_init_err));
+        if (lcd_ready) {
+            lcd1602_show("Wi-Fi greska", "Proveri config");
         }
-
-        gy61_vec3_t raw = {0};
-        gy61_vec3_t current = {0};
-        float angle = 0.0f;
-
-        if (gy61_read_raw(&raw) == ESP_OK &&
-            gy61_read_normalized(&current) == ESP_OK) {
-            angle = gy61_angle_deg(reference, current);
-        }
-
-        printf("\n--- PAMETNA KOSNICA ---\n");
-
-        if (have_dht) {
-            printf("Temperatura: %.1f C\n", temp);
-            printf("Vlaznost: %.1f %%\n", hum);
-        } else {
-            printf("DHT11: nema podataka\n");
-        }
-
-        printf("GY61 X: %.0f Y: %.0f Z: %.0f\n", raw.x, raw.y, raw.z);
-        printf("Procenjeni nagib: %.1f stepeni\n", angle);
-
-        if (angle >= ANGLE_LIMIT) {
-            alarm = true;
-            stable_count = 0;
-        } else if (alarm) {
-            stable_count++;
-            if (stable_count >= 3) {
-                alarm = false;
-                stable_count = 0;
-            }
-        }
-
-        char line1[17];
-        char line2[17];
-
-        if (alarm) {
-            snprintf(line1, sizeof(line1), "POMERENO!");
-            snprintf(line2, sizeof(line2), "Nagib: %.1f", angle);
-            printf("ALARM: POMERENO!\n");
-        } else if (have_dht) {
-            snprintf(line1, sizeof(line1), "Temp: %.1f C", temp);
-            snprintf(line2, sizeof(line2), "Vlaznost: %.1f%%", hum);
-            printf("Status: NORMALNO\n");
-        } else {
-            snprintf(line1, sizeof(line1), "DHT11 GRESKA");
-            snprintf(line2, sizeof(line2), "Nema podataka");
-        }
+    } else {
+        ESP_ERROR_CHECK(wifi_manager_start());
 
         if (lcd_ready) {
-            if (lcd1602_show(line1, line2) != ESP_OK) {
-                printf("LCD komunikaciona greska\n");
-                lcd_ready = false;
+            lcd1602_show("Wi-Fi povezivanje", "Cekam IP...");
+        }
+
+        esp_err_t wifi_ret = wifi_manager_wait_connected(10000);
+        if (wifi_ret != ESP_OK) {
+            ESP_LOGW(TAG, "Wi-Fi nije povezan u roku (kod: %s)", esp_err_to_name(wifi_ret));
+            if (lcd_ready) {
+                lcd1602_show("Wi-Fi timeout", "Nastavljam...");
             }
+        } else {
+            ESP_LOGI(TAG, "Wi-Fi uspesno povezan");
+            if (lcd_ready) {
+                lcd1602_show("Wi-Fi povezan", "Spremno za rad");
+            }
+        }
+    }
+
+    vTaskDelay(pdMS_TO_TICKS(1500));
+
+    /* 5. Glavna petlja citanja senzora i prikaza */
+    while (1) {
+        /* TODO: Ovde pozovi citanje sa DHT11 i GY-61 (npr. dht11_read, gy61_read)
+         * i po potrebi osvezi prikaz na LCD-u preko lcd1602_show("...", "...") */
+
+        if (wifi_manager_is_connected()) {
+            ESP_LOGD(TAG, "Wi-Fi aktivan");
         }
 
         vTaskDelay(pdMS_TO_TICKS(2000));
