@@ -76,3 +76,15 @@ If you get OpenOCD server error make sure you're flashing via UART. Go to ESP-ID
 2. From the main menu navigate to **Component config/ Bluetooth**, enable **Bluetooth**, and set **Host** to **NimBLE - BLE only**
 3. From the main menu navigate to **Component config/ Wi-Fi** and enable **Software controls WiFi/Bluetooth coexistence** (required for stable simultaneous Wi-Fi and BLE operation over the shared antenna)
 4. Press Q to quit and Y to save the changes
+
+## Test BLE via nRF Connect app
+
+1. Install **nRF Connect for Mobile** (available on Android and iOS) and enable Bluetooth on your phone.
+2. Reset or power on the ESP32-S3 board.
+3. Within the time window you set (60s is default), open **nRF Connect** and tap **Scan**.
+4. Locate **`ESP32S3_BLE`** in the list of nearby devices and tap **Connect**.
+5. Expand the custom GATT service (**`Unknown Service`**, UUID: `0xABF0`).
+6. Next to the characteristic with UUID **`0xABF1`**, tap the **upward arrow icon (Write)**.
+7. Select **UTF-8 String** (or **Text**) as the data format, enter a test message (e.g., `ping`), and tap **Send**.
+8. Verify in the serial monitor (`idf.py monitor`) that the message was received:
+   `I (xxxx) BLE_WINDOW: Primljena poruka preko BLE (4 bajtova): ping`
