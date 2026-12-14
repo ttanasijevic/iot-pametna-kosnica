@@ -8,6 +8,7 @@
 #include "esp_err.h"
 
 #include "nvs.h"
+#include "bluetooth.h"
 #include "dht11.h"
 #include "wifi_manager.h"
 #include "http_client.h"
@@ -108,6 +109,16 @@ void app_main(void)
     {
         ESP_LOGE(TAG, "Ne mogu da inicijalizujem NVS.");
         return;
+    }
+
+    err = bluetooth_start_window(60);
+    if (err == ESP_OK)
+    {
+        ESP_LOGI(TAG, "Bluetooth je aktivan narednih 60 sekundi.");
+    }
+    else
+    {
+        ESP_LOGE(TAG, "Greska pri pokretanju Bluetooth-a: %s", esp_err_to_name(err));
     }
 
     ESP_ERROR_CHECK(wifi_manager_init());

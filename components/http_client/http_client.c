@@ -9,7 +9,7 @@
 
 static const char *TAG = "HTTPS_CLIENT";
 
-#define HTTPS_SERVER_URL "http://192.168.8.106:9091/device/sensor-telemetry"
+#define HTTPS_SERVER_URL "http://172.25.151.72:9091/device/sensor-telemetry"
 
 esp_err_t https_client_send_sensor_data(char *json_data, int length)
 {

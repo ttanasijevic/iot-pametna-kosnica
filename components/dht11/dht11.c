@@ -1,6 +1,5 @@
 #include "dht11.h"
 #include <stdint.h>
-#include <stdbool.h>
 #include "driver/gpio.h"
 #include "esp_timer.h"
 #include "esp_rom_sys.h"

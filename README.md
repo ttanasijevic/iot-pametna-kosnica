@@ -69,3 +69,10 @@ If you get OpenOCD server error make sure you're flashing via UART. Go to ESP-ID
 `  emqx/emqx:latest`
   
   http://localhost:18083
+
+  ## Bluetooth settings in menuconfig
+1. Start menuconfig through ESP-IDF extension (in Advanced menu) or using cli: 
+`idf.py menuconfig`
+2. From the main menu navigate to **Component config/ Bluetooth**, enable **Bluetooth**, and set **Host** to **NimBLE - BLE only**
+3. From the main menu navigate to **Component config/ Wi-Fi** and enable **Software controls WiFi/Bluetooth coexistence** (required for stable simultaneous Wi-Fi and BLE operation over the shared antenna)
+4. Press Q to quit and Y to save the changes

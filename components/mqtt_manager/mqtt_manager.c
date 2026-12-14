@@ -5,7 +5,7 @@
 
 static const char *TAG = "MQTT_MANAGER";
 
-#define MQTT_BROKER_URI  "mqtt://192.168.8.106:1883"
+#define MQTT_BROKER_URI  "mqtt://172.25.151.72:1883"
 #define MQTT_USERNAME    "esp32_license_001"
 #define MQTT_PASSWORD    "mqttpass"
 #define MQTT_TOPIC_SUB   "esp32_license_001/print"
