@@ -2,6 +2,7 @@
 #include "services.h"
 #include "http_client.h"
 #include "esp_log.h"
+#include "esp_mac.h"
 
 #define DEVICE_LICENCE "ESP32-LICENSE-001"
 
@@ -31,4 +32,17 @@ esp_err_t send_temperature_and_humidity(float temperature, float humidity)
     }
 
     return https_client_send_sensor_data(json_data, length);
+}
+
+void get_device_strings(char *topic_buf, size_t topic_len,
+                        char *id_buf, size_t id_len)
+{
+    uint8_t mac[6];
+    esp_efuse_mac_get_default(mac);
+
+    snprintf(id_buf, id_len, "ESP32-%02X%02X%02X%02X%02X%02X",
+             mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+
+    snprintf(topic_buf, topic_len, "esp32_%02x%02x%02x%02x%02x%02x/print",
+             mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
 }
