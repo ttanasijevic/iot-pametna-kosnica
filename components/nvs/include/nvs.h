@@ -1,5 +1,5 @@
-#ifndef NVS_H
-#define NVS_H
+#ifndef NVS_STORAGE_H
+#define NVS_STORAGE_H
 
 #include <stddef.h>
 #include <stdint.h>
