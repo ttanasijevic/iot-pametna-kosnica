@@ -80,3 +80,14 @@ Desktop.ini
 sdkconfig
 sdkconfig.old
 build/
+
+# Python
+venv/
+.venv/
+__pycache__/
+*.pyc
+
+# Secrets
+.env
+.env.*
+ngrok.yml
