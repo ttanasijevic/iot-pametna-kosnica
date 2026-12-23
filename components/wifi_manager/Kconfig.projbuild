@@ -4,7 +4,7 @@ menu "Wi-Fi Manager Configuration"
         string "Wi-Fi SSID"
         default ""
         help
-            Naziv Wi-Fi mreze na koju ce se ESP32 povezati.
+            Naziv Wi-Fi mreze.
 
     config WIFI_MANAGER_PASSWORD
         string "Wi-Fi Password"

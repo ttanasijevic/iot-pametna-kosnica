@@ -25,7 +25,7 @@
     "--query-driver=**",
     "--compile-commands-dir=/home/maja/projects/RAF/IoT/home_security/build"
   ],
-  "idf.currentSetup": "/home/maja/.espressif/v6.1/esp-idf",
+  "idf.currentSetup": "/home/student/.espressif/v6.1/esp-idf",
   "idf.port": "/dev/ttyACM0",
   "idf.openOcdConfigs": [
     "board/esp32s3-builtin.cfg"

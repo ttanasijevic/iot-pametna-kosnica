@@ -1,4 +1,6 @@
+
 #include "wifi_manager.h"
+#include "sdkconfig.h"
 
 #include <string.h>
 
@@ -9,18 +11,21 @@
 #include "esp_log.h"
 #include "esp_netif.h"
 #include "esp_wifi.h"
+#include "nvs_flash.h"
 
 #define WIFI_CONNECTED_BIT BIT0
 
 static const char *TAG = "WIFI_MANAGER";
 
-static EventGroupHandle_t wifi_event_group;
+static EventGroupHandle_t wifi_event_group = NULL;
 
 static bool initialized = false;
 static bool started = false;
 
 static esp_netif_t *wifi_netif = NULL;
 
+
+// Obrada Wi-Fi dogadjaja
 static void wifi_event_handler(
     void *arg,
     esp_event_base_t event_base,
@@ -28,7 +33,6 @@ static void wifi_event_handler(
     void *event_data)
 {
     (void)arg;
-    (void)event_data;
 
     if (event_base == WIFI_EVENT &&
         event_id == WIFI_EVENT_STA_START)
@@ -39,19 +43,24 @@ static void wifi_event_handler(
 
         if (err != ESP_OK)
         {
-            ESP_LOGW(TAG, "Pocetni zahtev za povezivanje nije uspeo: %s",
+            ESP_LOGW(TAG, "Povezivanje nije uspelo: %s",
                      esp_err_to_name(err));
         }
     }
     else if (event_base == WIFI_EVENT &&
              event_id == WIFI_EVENT_STA_DISCONNECTED)
     {
-
         xEventGroupClearBits(
             wifi_event_group,
-            WIFI_CONNECTED_BIT);
+            WIFI_CONNECTED_BIT
+        );
 
-        ESP_LOGW(TAG, "Wi-Fi je diskonektovan");
+        wifi_event_sta_disconnected_t *event =
+    (wifi_event_sta_disconnected_t *)event_data;
+
+ESP_LOGW(TAG,
+         "Wi-Fi je diskonektovan. Razlog: %d",
+         event->reason);
 
         if (started)
         {
@@ -59,7 +68,8 @@ static void wifi_event_handler(
 
             if (err != ESP_OK)
             {
-                ESP_LOGW(TAG, "Ponovno povezivanje nije uspelo: %s",
+                ESP_LOGW(TAG,
+                         "Ponovno povezivanje nije uspelo: %s",
                          esp_err_to_name(err));
             }
         }
@@ -73,14 +83,18 @@ static void wifi_event_handler(
         ESP_LOGI(
             TAG,
             "Dobijena IP adresa: " IPSTR,
-            IP2STR(&event->ip_info.ip));
+            IP2STR(&event->ip_info.ip)
+        );
 
         xEventGroupSetBits(
             wifi_event_group,
-            WIFI_CONNECTED_BIT);
+            WIFI_CONNECTED_BIT
+        );
     }
 }
 
+
+// Inicijalizacija Wi-Fi komponente
 esp_err_t wifi_manager_init(void)
 {
     if (initialized)
@@ -88,116 +102,137 @@ esp_err_t wifi_manager_init(void)
         return ESP_OK;
     }
 
-    esp_err_t err = esp_netif_init();
+    wifi_config_t sta_config = {0};
 
-    if (err != ESP_OK)
+    size_t ssid_len =
+        strlen(CONFIG_WIFI_MANAGER_SSID);
+
+    size_t password_len =
+        strlen(CONFIG_WIFI_MANAGER_PASSWORD);
+
+    // Provera konfiguracije mreze
+    if (ssid_len == 0 ||
+        ssid_len > sizeof(sta_config.sta.ssid))
     {
-        return err;
+        ESP_LOGE(TAG, "Neispravan Wi-Fi SSID");
+        return ESP_ERR_INVALID_ARG;
     }
 
+    if (password_len >= sizeof(sta_config.sta.password) ||
+        (password_len > 0 && password_len < 8))
+    {
+        ESP_LOGE(TAG, "Neispravna Wi-Fi lozinka");
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    // Inicijalizacija NVS memorije
+    esp_err_t err = nvs_flash_init();
+
+    if (err == ESP_ERR_NVS_NO_FREE_PAGES ||
+        err == ESP_ERR_NVS_NEW_VERSION_FOUND)
+    {
+        err = nvs_flash_erase();
+
+        if (err != ESP_OK)
+            return err;
+
+        err = nvs_flash_init();
+    }
+
+    if (err != ESP_OK)
+        return err;
+
+    // Inicijalizacija mreznog interfejsa
+    err = esp_netif_init();
+
+    if (err != ESP_OK)
+        return err;
+
+    // Kreiranje event loop-a
     err = esp_event_loop_create_default();
 
     if (err != ESP_OK)
-    {
         return err;
-    }
 
     wifi_netif = esp_netif_create_default_wifi_sta();
 
     if (wifi_netif == NULL)
-    {
         return ESP_FAIL;
-    }
 
+    // Kreiranje event grupe
     wifi_event_group = xEventGroupCreate();
 
     if (wifi_event_group == NULL)
-    {
         return ESP_ERR_NO_MEM;
-    }
 
-    wifi_init_config_t wifi_config = WIFI_INIT_CONFIG_DEFAULT();
+    // Inicijalizacija Wi-Fi drajvera
+    wifi_init_config_t wifi_config =
+        WIFI_INIT_CONFIG_DEFAULT();
 
     err = esp_wifi_init(&wifi_config);
 
     if (err != ESP_OK)
-    {
         return err;
-    }
 
+    // Registracija Wi-Fi dogadjaja
     err = esp_event_handler_register(
         WIFI_EVENT,
         ESP_EVENT_ANY_ID,
         wifi_event_handler,
-        NULL);
+        NULL
+    );
 
     if (err != ESP_OK)
-    {
         return err;
-    }
 
+    // Registracija IP dogadjaja
     err = esp_event_handler_register(
         IP_EVENT,
         IP_EVENT_STA_GOT_IP,
         wifi_event_handler,
-        NULL);
+        NULL
+    );
 
     if (err != ESP_OK)
-    {
         return err;
-    }
 
-    wifi_config_t sta_config = {0};
-
-    if (strlen(CONFIG_WIFI_MANAGER_SSID) == 0)
-    {
-        return ESP_ERR_INVALID_ARG;
-    }
-
-    if (strlen(CONFIG_WIFI_MANAGER_SSID) >=
-        sizeof(sta_config.sta.ssid))
-    {
-        return ESP_ERR_INVALID_ARG;
-    }
-
-    if (strlen(CONFIG_WIFI_MANAGER_PASSWORD) >=
-        sizeof(sta_config.sta.password))
-    {
-        return ESP_ERR_INVALID_ARG;
-    }
-
+    // Kopiranje naziva mreze
     memcpy(
         sta_config.sta.ssid,
         CONFIG_WIFI_MANAGER_SSID,
-        strlen(CONFIG_WIFI_MANAGER_SSID));
+        ssid_len
+    );
 
+    // Kopiranje lozinke
     memcpy(
         sta_config.sta.password,
         CONFIG_WIFI_MANAGER_PASSWORD,
-        strlen(CONFIG_WIFI_MANAGER_PASSWORD));
+        password_len
+    );
 
-    sta_config.sta.threshold.authmode = WIFI_AUTH_OPEN;
+    // Tip autentifikacije
+    sta_config.sta.threshold.authmode =
+        WIFI_AUTH_OPEN;
 
-    if (strlen(CONFIG_WIFI_MANAGER_PASSWORD) > 0)
+    if (password_len > 0)
     {
-        sta_config.sta.threshold.authmode = WIFI_AUTH_WPA2_PSK;
+        sta_config.sta.threshold.authmode =
+            WIFI_AUTH_WPA2_PSK;
     }
 
+    // ESP32 radi kao Wi-Fi klijent
     err = esp_wifi_set_mode(WIFI_MODE_STA);
 
     if (err != ESP_OK)
-    {
         return err;
-    }
 
     err = esp_wifi_set_config(
         WIFI_IF_STA,
-        &sta_config);
+        &sta_config
+    );
 
     if (err != ESP_OK)
-    {
         return err;
-    }
 
     initialized = true;
 
@@ -206,17 +241,15 @@ esp_err_t wifi_manager_init(void)
     return ESP_OK;
 }
 
+
+// Pokretanje Wi-Fi konekcije
 esp_err_t wifi_manager_start(void)
 {
     if (!initialized)
-    {
         return ESP_ERR_INVALID_STATE;
-    }
 
     if (started)
-    {
         return ESP_OK;
-    }
 
     started = true;
 
@@ -233,24 +266,25 @@ esp_err_t wifi_manager_start(void)
     return ESP_OK;
 }
 
+
+// Provera da li je ESP32 povezan
 bool wifi_manager_is_connected(void)
 {
     if (wifi_event_group == NULL)
-    {
         return false;
-    }
 
-    EventBits_t bits = xEventGroupGetBits(wifi_event_group);
+    EventBits_t bits =
+        xEventGroupGetBits(wifi_event_group);
 
     return (bits & WIFI_CONNECTED_BIT) != 0;
 }
 
+
+// Cekanje na uspostavljanje konekcije
 esp_err_t wifi_manager_wait_connected(uint32_t timeout_ms)
 {
     if (!initialized || !started)
-    {
         return ESP_ERR_INVALID_STATE;
-    }
 
     TickType_t timeout_ticks;
 
@@ -263,9 +297,7 @@ esp_err_t wifi_manager_wait_connected(uint32_t timeout_ms)
         timeout_ticks = pdMS_TO_TICKS(timeout_ms);
 
         if (timeout_ticks == 0)
-        {
             timeout_ticks = 1;
-        }
     }
 
     EventBits_t bits = xEventGroupWaitBits(
@@ -273,12 +305,11 @@ esp_err_t wifi_manager_wait_connected(uint32_t timeout_ms)
         WIFI_CONNECTED_BIT,
         pdFALSE,
         pdTRUE,
-        timeout_ticks);
+        timeout_ticks
+    );
 
     if ((bits & WIFI_CONNECTED_BIT) != 0)
-    {
         return ESP_OK;
-    }
 
     return ESP_ERR_TIMEOUT;
 }

@@ -1,188 +1,148 @@
-#include <stdio.h>
+
+#include <stdint.h>
+#include <inttypes.h>
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
-#include "freertos/queue.h"
 
 #include "esp_log.h"
 #include "esp_err.h"
 
-#include "nvs.h"
-#include "bluetooth.h"
 #include "dht11.h"
+#include "gy61.h"
+#include "hx711.h"
 #include "wifi_manager.h"
-#include "http_client.h"
-#include "services.h"
-#include "mqtt_manager.h"
 
 static const char *TAG = "MAIN";
 
-typedef struct
+void app_main(void)
 {
-    float temperature;
-    float humidity;
-} sensor_data_t;
+    float temperature, humidity;
+    int x, y, z;
+    int32_t weight_raw;
 
-static QueueHandle_t sensor_queue = NULL;
+    // 1. Inicijalizacija DHT11
+    dht11_init();
 
-static void sensor_task(void *pvParameters)
-{
-    float temperature;
-    float humidity;
+    ESP_LOGI(TAG, "DHT11 je inicijalizovan.");
 
-    TickType_t last_wake_time = xTaskGetTickCount();
+
+    // 2. Inicijalizacija GY-61
+    esp_err_t gy61_status = gy61_init();
+
+    if (gy61_status == ESP_OK)
+    {
+        ESP_LOGI(TAG, "GY-61 je inicijalizovan.");
+    }
+    else
+    {
+        ESP_LOGE(TAG, "GY-61 init greska: %s",
+                 esp_err_to_name(gy61_status));
+    }
+
+
+    // 3. Inicijalizacija HX711
+    esp_err_t hx711_status = hx711_init();
+
+    if (hx711_status == ESP_OK)
+    {
+        ESP_LOGI(TAG, "HX711 je inicijalizovan.");
+    }
+    else
+    {
+        ESP_LOGE(TAG, "HX711 init greska: %s",
+                 esp_err_to_name(hx711_status));
+    }
+
+
+    // 4. Inicijalizacija Wi-Fi managera
+    esp_err_t wifi_status = wifi_manager_init();
+
+    if (wifi_status == ESP_OK)
+    {
+        wifi_status = wifi_manager_start();
+    }
+
+    if (wifi_status != ESP_OK)
+    {
+        ESP_LOGE(TAG, "Wi-Fi greska: %s",
+                 esp_err_to_name(wifi_status));
+    }
+
+    vTaskDelay(pdMS_TO_TICKS(2000));
+
 
     while (1)
     {
-        esp_err_t err = dht11_read(&temperature, &humidity);
+        // 1. DHT11
+        esp_err_t err = dht11_read(
+            &temperature, &humidity
+        );
 
         if (err == ESP_OK)
         {
             ESP_LOGI(TAG,
-                     "Temperatura: %.1f C | Vlaznost: %.1f %%",
-                     (double)temperature,
-                     (double)humidity);
-
-            sensor_data_t data = {
-                .temperature = temperature,
-                .humidity = humidity};
-
-            xQueueOverwrite(sensor_queue, &data);
+                "DHT11: Temperatura: %.1f C | Vlaznost: %.1f %%",
+                (double)temperature,
+                (double)humidity);
         }
         else
         {
-            ESP_LOGE(TAG,
-                     "Greska pri citanju DHT11 senzora: %s",
+            ESP_LOGE(TAG, "DHT11 greska: %s",
                      esp_err_to_name(err));
         }
 
-        vTaskDelayUntil(&last_wake_time, pdMS_TO_TICKS(5000));
-    }
-}
 
-static void http_task(void *pvParameters)
-{
-    sensor_data_t received_data;
-    while (1)
-    {
-        if (xQueueReceive(sensor_queue,
-                          &received_data,
-                          portMAX_DELAY) == pdTRUE)
+        // 2. GY-61
+        if (gy61_status == ESP_OK)
         {
-            if (wifi_manager_is_connected())
+            err = gy61_read(&x, &y, &z);
+
+            if (err == ESP_OK)
             {
-                ESP_LOGI(TAG, "Wi-Fi status: povezan");
-                esp_err_t err = send_temperature_and_humidity(
-                    received_data.temperature,
-                    received_data.humidity);
-                if (err == ESP_OK)
-                {
-                    ESP_LOGI(TAG, "Podaci su uspesno poslati");
-                }
-                else
-                {
-                    ESP_LOGE(TAG,
-                             "Slanje podataka nije uspelo: %s",
-                             esp_err_to_name(err));
-                }
+                ESP_LOGI(TAG,
+                         "GY-61: X=%d | Y=%d | Z=%d",
+                         x, y, z);
             }
             else
             {
-                ESP_LOGW(TAG,
-                         "Wi-Fi nije povezan. Podaci nisu poslati.");
+                ESP_LOGE(TAG, "GY-61 greska: %s",
+                         esp_err_to_name(err));
             }
         }
+
+
+        // 3. HX711
+        if (hx711_status == ESP_OK)
+        {
+            err = hx711_read(&weight_raw);
+
+            if (err == ESP_OK)
+            {
+                ESP_LOGI(TAG,
+                         "HX711: RAW=%" PRId32,
+                         weight_raw);
+            }
+            else
+            {
+                ESP_LOGE(TAG, "HX711 greska: %s",
+                         esp_err_to_name(err));
+            }
+        }
+
+
+        // 4. Provera Wi-Fi konekcije
+        if (wifi_manager_is_connected())
+        {
+            ESP_LOGI(TAG, "Wi-Fi: POVEZAN");
+        }
+        else
+        {
+            ESP_LOGW(TAG, "Wi-Fi: NIJE POVEZAN");
+        }
+
+        ESP_LOGI(TAG, "-------------------------");
+
+        vTaskDelay(pdMS_TO_TICKS(2000));
     }
-}
-
-void app_main(void)
-{
-    esp_err_t err;
-
-    err = initialize_nvs();
-
-    if (err == ESP_OK)
-    {
-        ESP_LOGI(TAG, "NVS je inicijalizovan.");
-    }
-    else
-    {
-        ESP_LOGE(TAG, "Ne mogu da inicijalizujem NVS.");
-        return;
-    }
-
-    err = bluetooth_start_window(60);
-    if (err == ESP_OK)
-    {
-        ESP_LOGI(TAG, "Bluetooth je aktivan narednih 60 sekundi.");
-    }
-    else
-    {
-        ESP_LOGE(TAG, "Greska pri pokretanju Bluetooth-a: %s", esp_err_to_name(err));
-    }
-
-    ESP_ERROR_CHECK(wifi_manager_init());
-    ESP_ERROR_CHECK(wifi_manager_start());
-    ESP_LOGI(TAG, "Cekam Wi-Fi konekciju...");
-
-    err = wifi_manager_wait_connected(15000);
-
-    if (err == ESP_OK)
-    {
-        ESP_LOGI(TAG, "Wi-Fi je povezan. Uredjaj ima IP adresu.");
-    }
-    else
-    {
-        ESP_LOGW(TAG,
-                 "Wi-Fi jos nije povezan. Aplikacija nastavlja rad.");
-    }
-
-    ESP_ERROR_CHECK(mqtt_manager_init());
-    ESP_ERROR_CHECK(mqtt_manager_start());
-    ESP_LOGI(TAG, "MQTT klijent je pokrenut.");
-
-    dht11_init();
-
-    ESP_LOGI(TAG, "DHT11 senzor je inicijalizovan.");
-
-    sensor_queue = xQueueCreate(1, sizeof(sensor_data_t));
-
-    if (sensor_queue == NULL)
-    {
-        ESP_LOGE(TAG, "Ne mogu da kreiram red za podatke.");
-        return;
-    }
-
-    BaseType_t sensor_task_status = xTaskCreate(
-        sensor_task,
-        "sensor_task",
-        4096,
-        NULL,
-        5,
-        NULL);
-
-    if (sensor_task_status != pdPASS)
-    {
-        ESP_LOGE(TAG, "Ne mogu da kreiram sensor_task.");
-        vQueueDelete(sensor_queue);
-        sensor_queue = NULL;
-        return;
-    }
-
-    BaseType_t http_task_status = xTaskCreate(
-        http_task,
-        "http_task",
-        8192,
-        NULL,
-        4,
-        NULL);
-
-    if (http_task_status != pdPASS)
-    {
-        ESP_LOGE(TAG, "Ne mogu da kreiram http_task.");
-        vTaskDelete(NULL);
-        return;
-    }
-
-    ESP_LOGI(TAG, "FreeRTOS zadaci su uspesno pokrenuti.");
 }
