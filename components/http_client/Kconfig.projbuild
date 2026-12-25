@@ -1,0 +1,15 @@
+menu "HTTP Client Configuration"
+
+    config HTTP_CLIENT_SERVER_URL
+        string "HTTPS Server URL"
+        default ""
+        help
+            Adresa servera za prijem podataka.
+
+    config HTTP_CLIENT_API_KEY
+        string "Server API Key"
+        default ""
+        help
+            API kljuc za autentifikaciju ESP32 uredjaja.
+
+endmenu
